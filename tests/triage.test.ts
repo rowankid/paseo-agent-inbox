@@ -394,11 +394,11 @@ describe("record lifecycle", () => {
 
   test("a lagging phone snapshot does not bounce the settle it just wrote", () => {
     // The phone still showed the 09:00 turn when the user tapped at 09:30; the daemon had already
-    // moved on to the 09:10 prompt. The prompt predates the click, so the settle keeps it hidden.
+    // moved on to the 09:25 prompt. The prompt predates the click, so the settle keeps it hidden.
     const clickedAt = Date.parse("2026-11-03T09:30:00Z");
     const stale = agent(finished("2026-11-03T09:00:00Z"));
     const live = agent(
-      finished("2026-11-03T09:20:00Z", { lastUserMessageAt: "2026-11-03T09:10:00Z" }),
+      finished("2026-11-03T09:25:00Z", { lastUserMessageAt: "2026-11-03T09:25:00Z" }),
     );
     const record = settleRecord(stale, clickedAt);
     const observation = { agents: new Map([[key, live]]), completeHosts: new Set(["srv-alpha"]) };
@@ -411,13 +411,25 @@ describe("record lifecycle", () => {
     const clickedAt = Date.parse("2026-11-03T09:30:00Z");
     const stale = agent(finished("2026-11-03T09:00:00Z"));
     const live = agent(
-      finished("2026-11-03T09:20:00Z", { lastUserMessageAt: "2026-11-03T09:10:00Z" }),
+      finished("2026-11-03T09:25:00Z", { lastUserMessageAt: "2026-11-03T09:25:00Z" }),
     );
     const record = snoozeRecord(stale, clickedAt, clickedAt + HOUR);
     const observation = { agents: new Map([[key, live]]), completeHosts: new Set(["srv-alpha"]) };
     const planned = planTriageWrite({}, [{ type: "set", key, record }], observation, clickedAt);
     expect(planned?.[key]?.kind).toBe("snoozed");
     expect(effectiveTriage(planned?.[key], live, clickedAt)).toBe("snoozed");
+  });
+
+  test("an old unseen prompt is not silently folded into a settle", () => {
+    // The daemon moved on two hours ago; that is a turn the user has not seen, so it stays.
+    const clickedAt = Date.parse("2026-11-03T11:00:00Z");
+    const stale = agent(finished("2026-11-03T09:00:00Z"));
+    const live = agent(
+      finished("2026-11-03T10:30:00Z", { lastUserMessageAt: "2026-11-03T09:00:00Z" }),
+    );
+    const record = settleRecord(stale, clickedAt);
+    const observation = { agents: new Map([[key, live]]), completeHosts: new Set(["srv-alpha"]) };
+    expect(planTriageWrite({}, [{ type: "set", key, record }], observation, clickedAt)).toBeNull();
   });
 
   test("undo deletes the record", () => {

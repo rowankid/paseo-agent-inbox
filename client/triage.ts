@@ -367,6 +367,9 @@ export function planTriageWrite(
   return sameRecords(next, saved) ? null : next;
 }
 
+/** A prompt this close before the click is relay lag, not a turn the user chose to skip. */
+const MAX_SNAPSHOT_LAG_MS = 15 * 60 * 1000;
+
 function resignPredating(
   op: Extract<TriageOp, { type: "set" }>,
   observation: Observation | null,
@@ -378,7 +381,8 @@ function resignPredating(
   if (newEventSince(op.record.sig, live) !== "task") return op;
   const clickedAt = Date.parse(op.record.at);
   const promptedAt = Date.parse(live.user ?? "");
-  // Only a prompt that existed before the click is folded in. A prompt after it stays visible.
-  if (!(promptedAt < clickedAt)) return op;
+  // Only a prompt that existed just before the click is folded in. A prompt after it stays
+  // visible, and so does one old enough that the user could reasonably have seen it already.
+  if (!(promptedAt < clickedAt && clickedAt - promptedAt <= MAX_SNAPSHOT_LAG_MS)) return op;
   return { ...op, record: { ...op.record, sig: live } };
 }
